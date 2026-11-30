@@ -1,13 +1,9 @@
 """
-Detection of a VARIABLE number of point charges from the (noisy) electric field
-using a convolutional network that predicts heatmaps (CenterNet style).
+Shared code for detecting a VARIABLE number of point charges from the (noisy)
+electric field with a CenterNet-style U-Net.
 
-Pipeline:
-    1. Generate random sets with a random number of charges and compute V, Ex, Ey.
-    2. Build the target maps: heat (where a charge is), q and sub-pixel offset.
-    3. Train a U-Net that predicts those maps from (Ex, Ey).
-    4. Detect peaks in the heatmap: each peak is a charge (the count comes out on its own).
-    5. Evaluate (precision, recall, position error, sign, |q|) and compare visually.
+Sections: constants, physics, data, model, evaluation, training, plots, save/load.
+Used by train.py and test_model.py.
 """
 
 import math
@@ -611,47 +607,21 @@ def compare_predictions(model, test_dataset, stats, n_examples=30, per_page=9, t
 
 
 # ==========================================
-# 8. PERSISTENCE
+# 8. SAVE / LOAD
 # ==========================================
-def load_or_train(path=MODEL_PATH, **train_kwargs):
-    """Loads the model if the checkpoint exists; otherwise trains it and saves it."""
-    device = _device()
-    try:
-        ckpt = torch.load(path, map_location=device, weights_only=False)
-    except FileNotFoundError:
-        model, _, _, _, stats = train_charge_model(**train_kwargs)
-        torch.save({"type": "heatmap_detector", "weights": model.state_dict(), "stats": stats}, path)
-        print("Model trained and saved.")
-        return model, stats
+def save_model(model, stats, path=MODEL_PATH):
+    torch.save({"type": "heatmap_detector", "weights": model.state_dict(), "stats": stats}, path)
+    print(f"Model saved to '{path}'.")
 
+
+def load_model(path=MODEL_PATH):
+    """Loads a model saved with `save_model`. Returns (model, stats)."""
+    device = _device()
+    ckpt = torch.load(path, map_location=device, weights_only=False)
     if ckpt.get("type") != "heatmap_detector":
-        raise ValueError(f"'{path}' is an old model (fixed number of charges or old format). "
-                         f"Use another path to train the new detector.")
+        raise ValueError(f"'{path}' is not a heatmap_detector model.")
     model = ChargeDetectorCNN(input_channels=2).to(device)
     model.load_state_dict(ckpt["weights"])
-    print("Model loaded.")
+    model.eval()
+    print(f"Model loaded from '{path}'.")
     return model, ckpt["stats"]
-
-
-# ==========================================
-# USAGE EXAMPLE
-# ==========================================
-if __name__ == "__main__":
-    N_CHARGES = (5, 10)   # each set has between 5 and 10 charges; the network does NOT know how many
-
-    model, stats = load_or_train(
-        n_charges=N_CHARGES,
-        num_sets=800,       # NEW samples per epoch (not stored in RAM)
-        epochs=20,
-        batch_size=32,      # the U-Net uses more GPU memory than the previous CNN
-        learning_rate=1e-3,
-        n_test=1000,        # fixed test set
-        num_workers=8,      # CPU cores generating data (lower it if things go wrong)
-        min_sep=0,          # minimum separation between charges (m)
-    )
-
-    new_data = generate_random_sets(num_sets=18, n_charges=N_CHARGES, plot=False)
-    new_ds = ChargeDataset(new_data, stats)
-    print("\nMetrics on new data:")
-    evaluate_detector(model, new_ds, stats)
-    compare_predictions(model, new_ds, stats)
