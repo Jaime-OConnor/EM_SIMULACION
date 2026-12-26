@@ -34,3 +34,5 @@ Training data is generated **on the fly**: each epoch sees brand-new random conf
 
 ### Evaluation
 Predicted and true charges are paired with the **Hungarian algorithm**; a pair counts as a hit if they are within 5 cm. Reported metrics: precision, recall, % of samples with the exact charge count, mean position error, sign accuracy and relative |q| error.
+
+Last Updated: 26/12/2026
