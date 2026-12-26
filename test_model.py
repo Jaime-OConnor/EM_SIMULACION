@@ -11,7 +11,7 @@ if __name__ == "__main__":
     path = sys.argv[1] if len(sys.argv) > 1 else MODEL_PATH
     model, stats = load_model(path)
 
-    new_data = generate_random_sets(num_sets=18, n_charges=N_CHARGES, plot=False)
+    new_data = generate_random_sets(num_sets=1, n_charges=N_CHARGES, plot=True)
     new_ds = ChargeDataset(new_data, stats)
     print("\nMetrics on new data:")
     evaluate_detector(model, new_ds, stats)
